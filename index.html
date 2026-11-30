@@ -514,13 +514,12 @@
     name: (params.get('car') || '').trim().slice(0, 100),
     cls: params.get('cls'),
     body: (params.get('body') || '').trim().slice(0, 40),
-    year: (params.get('year') || '').replace(/\D/g, '').slice(0, 4),
     colorName: (params.get('cn') || '').trim().slice(0, 30)
   };
   var demo = false;
   if (!Object.prototype.hasOwnProperty.call(DEFAULT_BODY, car.cls)) car.cls = null;
   if (!car.cls && !inTelegram){
-    car = {name:'Alfa Romeo Giulia', cls:'L', body:'седан', year:'2020', colorName:'Чёрный'};
+    car = {name:'Alfa Romeo Giulia', cls:'L', body:'седан', colorName:'Чёрный'};
     demo = true;
   }
   if (car.cls && !car.body) car.body = DEFAULT_BODY[car.cls];
@@ -626,24 +625,25 @@
   function wrapColor(key){ return WRAP_COLORS.filter(function(c){ return c.key === key; })[0]; }
   function finishLabel(key){ return FINISHES.filter(function(f){ return f.key === key; })[0].label; }
 
+  // Год не спрашиваем и не учитываем — марка+серия совпала, значит показываем картинку.
   // Порядок важен: X5/X6/X7 раньше «5 серии», прадо исключаем из Land Cruiser.
+  // У Camry и Land Cruiser на фото новое поколение — явный номер (70/200 и т.п.) переключает на старое.
   var MODEL_RULES = [
-    {key:'bmw_x7', test:/(bmw|бмв).*x\s?7/, from:2019},
-    {key:'bmw_x6', test:/(bmw|бмв).*x\s?6/, from:2019},
-    {key:'bmw_x5', test:/(bmw|бмв).*x\s?5/, from:2018},
-    {key:'bmw_8', test:/(bmw|бмв).*(\b8\s?(серии|series|er)|\b8[45]0|\bm8\b)/},
-    {key:'bmw_5', test:/(bmw|бмв).*(\b5\s?(серии|series|er)|\b5[0-6]\d|\bm5\b)/, from:2024},
-    {key:'bmw_3', test:/(bmw|бмв).*(\b3\s?(серии|series|er)|\b3[1-4]\d|\bm3\b)/, from:2019},
+    {key:'bmw_x7', test:/(bmw|бмв).*x\s?7/},
+    {key:'bmw_x6', test:/(bmw|бмв).*x\s?6/},
+    {key:'bmw_x5', test:/(bmw|бмв).*x\s?5/},
+    {key:'bmw_8', test:/(bmw|бмв).*(\b8\s?(серии|series|er)|\b8[45]0|\bm8\b|\b8\b)/},
+    {key:'bmw_5', test:/(bmw|бмв).*(\b5\s?(серии|series|er)|\b5[0-6]\d|\bm5\b|\b5\b)/},
+    {key:'bmw_3', test:/(bmw|бмв).*(\b3\s?(серии|series|er)|\b3[1-4]\d|\bm3\b|\b3\b)/},
     {key:'mercedes_g', test:/гелик|гелендв|gelandewagen|g-wagon|(mercedes|мерседес|benz|amg).*(\bg\b|g[\s-]?(класс|class|klasse)|\bg\s?\d{2,3}\b)/},
-    {key:'mercedes_s', test:/майбах|maybach|(mercedes|мерседес|benz).*(\b[sс][\s-]?(класс|class|klasse)|\b[sс]\s?\d{3}\b|\b[sс]\b)/, from:2021},
-    {key:'mercedes_e', test:/(mercedes|мерседес|benz).*(\b[eе][\s-]?(класс|class|klasse)|\b[eе]\s?\d{3}\b|\b[eе]\b)/, from:2024},
-    {key:'mercedes_c', test:/(mercedes|мерседес|benz).*(\b[cс][\s-]?(класс|class|klasse)|\b[cс]\s?\d{3}\b|\b[cс]\b)/, from:2021},
+    {key:'mercedes_s', test:/майбах|maybach|(mercedes|мерседес|benz).*(\b[sс][\s-]?(класс|class|klasse)|\b[sс]\s?\d{3}\b|\b[sс]\b)/},
+    {key:'mercedes_e', test:/(mercedes|мерседес|benz).*(\b[eе][\s-]?(класс|class|klasse)|\b[eе]\s?\d{3}\b|\b[eе]\b)/},
+    {key:'mercedes_c', test:/(mercedes|мерседес|benz).*(\b[cс][\s-]?(класс|class|klasse)|\b[cс]\s?\d{3}\b|\b[cс]\b)/},
     {key:'toyota_lc300', test:/(land\s?cruiser|ленд\s?крузер|крузак|\blc\b).*300/},
     {key:'toyota_lc200', test:/(land\s?cruiser|ленд\s?крузер|крузак|\blc\b).*200/},
-    {key:'toyota_lc300', test:/land\s?cruiser|ленд\s?крузер|крузак/, from:2021, not:/prado|прадо|\b\d{2,3}\b/},
-    {key:'toyota_lc200', test:/land\s?cruiser|ленд\s?крузер|крузак/, from:2008, to:2021, not:/prado|прадо|\b\d{2,3}\b/},
-    {key:'toyota_camry_80', test:/camry|камри/, from:2024},
-    {key:'toyota_camry_70', test:/camry|камри/, from:2018, to:2023},
+    {key:'toyota_lc300', test:/land\s?cruiser|ленд\s?крузер|крузак/, not:/prado|прадо|\b\d{2,3}\b/},
+    {key:'toyota_camry_70', test:/(camry|камри).*(xv\s?70|\b70\b)/},
+    {key:'toyota_camry_80', test:/camry|камри/},
     {key:'zeekr_001', test:/(zeekr|зикр).*001/},
     {key:'zeekr_009', test:/(zeekr|зикр).*009/},
     {key:'zeekr_9x', test:/(zeekr|зикр).*9\s?x/},
@@ -671,11 +671,9 @@
   ];
   function detectModel(){
     var name = car.name.toLowerCase();
-    var year = parseInt(car.year, 10);
     for (var i = 0; i < MODEL_RULES.length; i++){
       var r = MODEL_RULES[i];
       if (!r.test.test(name) || (r.not && r.not.test(name))) continue;
-      if (year && ((r.from && year < r.from) || (r.to && year > r.to))) continue;
       return r.key;
     }
     return null;
@@ -761,7 +759,7 @@
     var badgeText;
     if (demo) badgeText = 'Пример · откройте через бота';
     else if (preview) badgeText = 'Примерка: ' + wrapColor(preview.color).label.toLowerCase() + ' · ' + finishLabel(preview.finish).toLowerCase();
-    else badgeText = [car.year, car.colorName.toLowerCase()].filter(Boolean).join(' · ') || car.body;
+    else badgeText = car.colorName ? car.colorName.toLowerCase() : car.body;
     var badge = el('div', 'hero-badge ' + (preview ? 'lg-red' : 'lg'));
     badge.appendChild(icon('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>', 15));
     badge.appendChild(document.createTextNode(badgeText));
@@ -1013,7 +1011,7 @@
 
     var total = totalText(items);
     var payload = {
-      car: car.name, year: car.year, color: car.colorName, body: car.body,
+      car: car.name, color: car.colorName, body: car.body,
       services: items.map(function(i){ return i.name + ' — ' + fmtPrice(priceOf(i)); }),
       total: total,
       date: humanDate($('fDate').value),
@@ -1097,7 +1095,6 @@
     carBox.innerHTML = '';
     if (car.cls){
       carBox.appendChild(kvRow('Машина', car.name));
-      if (car.year) carBox.appendChild(kvRow('Год', car.year));
       if (car.colorName) carBox.appendChild(kvRow('Цвет', car.colorName));
       carBox.appendChild(kvRow('Кузов', car.body));
     } else {
