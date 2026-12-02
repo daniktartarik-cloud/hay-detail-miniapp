@@ -261,7 +261,7 @@
   .hist-sub{display:flex; justify-content:space-between; gap:12px; margin-top:3px; font-size:12.5px; color:var(--muted);}
   .status{font-size:11px; font-weight:800; color:var(--accent); text-transform:uppercase; letter-spacing:.05em;}
 
-  /* --- FAQ --- */
+  /* --- Контакты --- */
   .contacts{padding:16px;}
   .contacts-title{font-weight:800; font-size:18px; margin:2px 2px 12px;}
   .contact{
@@ -275,18 +275,7 @@
   .contact-text small{display:block; color:var(--muted); font-size:13px;}
   .contact-text b{display:block; font-size:16px; color:#ff4d66; overflow-wrap:anywhere;}
   .chev{flex:none; color:var(--dim);}
-  .search{display:flex; align-items:center; gap:10px; padding:0 16px; margin:16px 0 12px; border-radius:18px; color:var(--muted);}
-  .search input{flex:1; min-width:0; background:none; border:none; outline:none; color:var(--text); font:16px 'Manrope', sans-serif; padding:15px 0;}
-  .faq-item{margin-bottom:10px; overflow:hidden;}
-  .faq-q{
-    width:100%; display:flex; align-items:center; gap:12px; text-align:left;
-    padding:16px; background:none; border:none; color:var(--text); cursor:pointer;
-    font:700 15.5px 'Manrope', sans-serif;
-  }
-  .faq-q span{flex:1;}
-  .faq-q svg{flex:none; color:var(--muted); transition:transform .2s ease;}
-  .faq-item.open .faq-q svg{transform:rotate(180deg);}
-  .faq-a{padding:0 16px 16px; color:var(--muted); font-size:14px; line-height:1.5;}
+  .contact-text small.contact-note{margin-top:2px; color:var(--text); font-size:13px;}
 
   .toast{
     position:fixed; z-index:50; left:16px; right:16px;
@@ -410,7 +399,7 @@
   </section>
 
   <section class="screen" id="screen-faq" hidden>
-    <h1 class="h1">Вопросы и ответы</h1>
+    <h1 class="h1">Контакты</h1>
     <div class="panel contacts">
       <div class="contacts-title">По всем вопросам</div>
       <a class="contact" id="contactPhone" href="tel:+79099733101">
@@ -425,16 +414,10 @@
       </a>
       <a class="contact" id="contactMap" href="#">
         <span class="contact-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>
-        <span class="contact-text"><small>Адрес</small><b>Химки, Новокуркинское шоссе, 1</b></span>
+        <span class="contact-text"><small>Адрес</small><b>Химки, Новокуркинское шоссе, 1</b><small class="contact-note">−1 этаж парковки ТЦ «Парус»</small></span>
         <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </a>
     </div>
-    <label class="search lg">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <input id="faqSearch" type="search" placeholder="Поиск по вопросу" autocomplete="off">
-    </label>
-    <div id="faqList"></div>
-    <p class="hint" id="faqEmpty" hidden>Такого вопроса пока нет — спроси менеджера в Telegram.</p>
   </section>
 
   <section class="screen" id="screen-admin" hidden>
@@ -464,8 +447,8 @@
     <span>Профиль</span>
   </button>
   <button class="tab" data-tab="faq" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>
-    <span>FAQ</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>
+    <span>Контакты</span>
   </button>
   <button class="tab" data-tab="admin" id="adminTab" type="button" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><circle cx="8" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg>
@@ -533,15 +516,6 @@
   var SOON = ['Полировка', 'Керамика', 'Химчистка', 'Мото'];
   var DEFAULT_BODY = {M:'седан', L:'седан', XL:'внедорожник', XXL:'минивэн', EXC:'купе'};
 
-  var FAQ = [
-    {q:'Как записаться?', a:'Выбери услуги на главной, открой вкладку «Запись», выбери в календаре свободный день и час и отправь заявку. Когда менеджер подтвердит запись, бот пришлёт сообщение, а накануне и за час до визита — напоминание.'},
-    {q:'Почему в приложении цена «от»?', a:'Цена зависит от модели, комплектации и состояния кузова. В приложении — предварительный расчёт по прайсу студии, точную стоимость мастер назовёт после осмотра. Для редких и эксклюзивных машин цену считают индивидуально.'},
-    {q:'Можно ли перенести или отменить запись?', a:null},
-    {q:'Сколько времени занимает оклейка?', a:null},
-    {q:'Какая гарантия на плёнку?', a:null},
-    {q:'Как ухаживать за машиной после оклейки?', a:null}
-  ];
-  var FAQ_PENDING = 'Ответ скоро появится. Пока можно спросить менеджера в Telegram: @haydetail_khimkii.';
 
   // --- Машина из ссылки бота ---
   var params = new URLSearchParams(location.search);
@@ -1404,37 +1378,6 @@
     });
   }
 
-  // --- FAQ ---
-  function normalize(text){ return text.toLowerCase().replace(/ё/g, 'е'); }
-  function renderFaq(){
-    var query = normalize($('faqSearch').value.trim());
-    var box = $('faqList');
-    box.innerHTML = '';
-    var shown = 0;
-    FAQ.forEach(function(entry){
-      if (query && normalize(entry.q + ' ' + (entry.a || '')).indexOf(query) === -1) return;
-      shown++;
-      var item = el('div', 'panel faq-item');
-      var question = el('button', 'faq-q');
-      question.type = 'button';
-      question.setAttribute('aria-expanded', 'false');
-      question.appendChild(el('span', null, entry.q));
-      question.appendChild(icon('<path d="M6 9l6 6 6-6"/>', 20));
-      var answer = el('div', 'faq-a', entry.a || FAQ_PENDING);
-      answer.hidden = true;
-      question.addEventListener('click', function(){
-        answer.hidden = !answer.hidden;
-        item.classList.toggle('open', !answer.hidden);
-        question.setAttribute('aria-expanded', String(!answer.hidden));
-        haptic('select');
-      });
-      item.appendChild(question);
-      item.appendChild(answer);
-      box.appendChild(item);
-    });
-    $('faqEmpty').hidden = shown > 0;
-  }
-  $('faqSearch').addEventListener('input', renderFaq);
 
   var MAP_URL = 'https://yandex.ru/maps/?text=' + encodeURIComponent('Химки, Новокуркинское шоссе, 1');
   $('contactMap').href = MAP_URL;
@@ -1610,7 +1553,6 @@
   loadManifest();
   renderChips();
   renderList();
-  renderFaq();
   setTab(state.tab);
   if (startMoveId){
     var toMove = myBookings.filter(function(b){ return b.id === startMoveId; })[0];
