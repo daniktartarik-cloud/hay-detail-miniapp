@@ -311,6 +311,7 @@
   .admin-day .dot{width:5px; height:5px; border-radius:50%; background:var(--accent);}
   .admin-day.selected .dot{background:#fff;}
   .admin-detail{margin-top:10px;}
+  .admin-add{margin-bottom:16px;}
   .admin-entry{padding:12px 14px;}
   .admin-entry + .admin-entry{border-top:1px solid var(--line);}
   .admin-entry .kv span{min-width:80px;}
@@ -364,8 +365,8 @@
   </section>
 
   <section class="screen" id="screen-booking" hidden>
-    <h1 class="h1">Запись</h1>
-    <p class="lead">Проверь услуги и выбери свободное время. Менеджер подтвердит запись — бот пришлёт сообщение.</p>
+    <h1 class="h1" id="bookingTitle">Запись</h1>
+    <p class="lead" id="bookingLead">Проверь услуги и выбери свободное время. Менеджер подтвердит запись — бот пришлёт сообщение.</p>
     <div class="list panel" id="bookingList"></div>
     <div id="bookingForm">
       <div class="label">Когда подъедешь</div>
@@ -374,10 +375,11 @@
       <div class="label">Контакты</div>
       <div class="field"><label for="fName">Имя</label><input id="fName" type="text" autocomplete="name" maxlength="60"></div>
       <div class="field"><label for="fPhone">Телефон</label><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00" maxlength="30"></div>
+      <div class="field" id="fCarField" hidden><label for="fCar">Машина</label><input id="fCar" type="text" maxlength="80" placeholder="Например: BMW X5, чёрный"></div>
       <div class="field"><label for="fComment">Комментарий</label><textarea id="fComment" rows="3" maxlength="500" placeholder="Цвет плёнки, пожелания, вопросы"></textarea></div>
       <p class="hint error" id="formError" hidden></p>
       <button class="btn block lg-red" id="sendBtn" type="button">Отправить заявку</button>
-      <p class="hint">Цены предварительные. Точную стоимость мастер назовёт после осмотра машины.</p>
+      <p class="hint" id="priceHint">Цены предварительные. Точную стоимость мастер назовёт после осмотра машины.</p>
     </div>
   </section>
 
@@ -425,7 +427,7 @@
 
   <section class="screen" id="screen-admin" hidden>
     <h1 class="h1">Календарь заявок</h1>
-    <p class="lead">Дни с записями отмечены точкой. Нажми на день, чтобы увидеть все заявки.</p>
+    <p class="lead">Дни с записями отмечены точкой. Нажми на день, чтобы увидеть заявки или записать клиента на него.</p>
     <div id="adminMonths"></div>
   </section>
 </main>
@@ -561,6 +563,8 @@
   // Занятые слоты «ДД.ММ.ГГГГ ЧЧ:ММ» — бот кладёт их в ссылку, без данных клиентов.
   var busySlots = {};
   (decodeB64Json(params.get('busy')) || []).forEach(function(s){ if (typeof s === 'string') busySlots[s] = true; });
+  // Менеджеру занятость видна из самих заявок.
+  (adminBookings || []).forEach(function(b){ if (b.st !== 'cancelled') busySlots[b.d + ' ' + b.t] = true; });
   // Совпадает с WORK_START_HOUR / WORK_END_HOUR в config.py.
   var WORK_START_HOUR = 11, WORK_END_HOUR = 22;
 
@@ -1065,7 +1069,48 @@
     times.appendChild(grid);
   }
 
+  // Режим менеджера: записать клиента, который пришёл не через бота (звонок, лично).
+  var manualMode = false;
+  var CLIENT_TEXTS = { title: 'Запись', lead: '', send: '' };
+
+  function enterManual(dmy){
+    manualMode = true;
+    pick = { date: dmy && freeSlotsCount(dmy) > 0 ? dmy : null, time: null };
+    if (dmy){
+      var now = studioNow();
+      var picked = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(dmy);
+      slotMonthOffset = picked && (+picked[2] - 1 !== now.getMonth()) ? 1 : 0;
+    }
+    ['fName', 'fPhone', 'fCar', 'fComment'].forEach(function(id){ $(id).value = ''; });
+    $('formError').hidden = true;
+    setTab('booking');
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function(btn){
+      btn.classList.toggle('on', btn.getAttribute('data-tab') === 'admin');
+    });
+  }
+
+  function applyBookingMode(){
+    if (!CLIENT_TEXTS.lead){
+      CLIENT_TEXTS.lead = $('bookingLead').textContent;
+      CLIENT_TEXTS.send = $('sendBtn').textContent;
+    }
+    $('bookingTitle').textContent = manualMode ? 'Записать клиента' : CLIENT_TEXTS.title;
+    $('bookingLead').textContent = manualMode
+      ? 'Клиент записался по телефону или лично? Выбери час — он сразу пропадёт из свободного времени для записи.'
+      : CLIENT_TEXTS.lead;
+    $('sendBtn').textContent = manualMode ? 'Записать и занять час' : CLIENT_TEXTS.send;
+    $('fCarField').hidden = !manualMode;
+    $('priceHint').hidden = manualMode;
+    $('bookingList').hidden = manualMode;
+  }
+
   function renderBooking(){
+    applyBookingMode();
+    if (manualMode){
+      $('bookingForm').hidden = false;
+      renderSlotPicker();
+      return;
+    }
     var items = selectedItems();
     var box = $('bookingList');
     box.innerHTML = '';
@@ -1099,7 +1144,44 @@
     renderSlotPicker();
   }
 
+  function showFormError(text){
+    var errorBox = $('formError');
+    errorBox.hidden = !text;
+    if (text){
+      errorBox.textContent = text;
+      haptic('error');
+    }
+    return !!text;
+  }
+
+  function submitManual(){
+    var name = $('fName').value.trim();
+    var phone = $('fPhone').value.trim();
+    var error = '';
+    if (!pick.date || !pick.time) error = 'Выбери в календаре день и свободный час.';
+    else if (slotTaken(pick.date, pick.time)) error = 'Этот час уже занят — выбери другой.';
+    else if (!name) error = 'Напиши имя клиента.';
+    else if (phone && phone.replace(/\D/g, '').length < 10) error = 'Проверь номер: нужно не меньше 10 цифр (или оставь поле пустым).';
+    if (showFormError(error)) return;
+    var payload = {
+      manual: true, date: pick.date, time: pick.time,
+      name: name, phone: phone, car: $('fCar').value.trim(), comment: $('fComment').value.trim()
+    };
+    if (!inTelegram){
+      toast('Это демо в браузере. В Telegram запись уйдёт в бота.');
+      return;
+    }
+    $('sendBtn').disabled = true;
+    try {
+      tg.sendData(JSON.stringify(payload));
+    } catch (e) {
+      $('sendBtn').disabled = false;
+      toast('Не получилось отправить. Открой календарь кнопкой «📅 Календарь» под полем ввода в чате.');
+    }
+  }
+
   function submitBooking(){
+    if (manualMode) return submitManual();
     var items = selectedItems();
     var name = $('fName').value.trim();
     var phone = $('fPhone').value.trim();
@@ -1354,16 +1436,24 @@
   function renderAdminDetail(grouped){
     if (!adminSelectedDate) return null;
     var items = grouped[adminSelectedDate] || [];
-    var panel = el('div', 'panel list admin-detail');
+    var wrap = el('div', 'admin-detail');
+    var dayPassed = slotTimes().every(function(t){ return slotTaken(adminSelectedDate, t) && !busySlots[adminSelectedDate + ' ' + t]; });
+    if (freeSlotsCount(adminSelectedDate) > 0){
+      wrap.appendChild(button('btn block lg admin-add', '➕ Записать на ' + adminSelectedDate, function(){ enterManual(adminSelectedDate); }));
+    } else if (!dayPassed){
+      wrap.appendChild(el('p', 'hint', 'На этот день все часы заняты.'));
+    }
+    var panel = el('div', 'panel list');
+    wrap.appendChild(panel);
     if (!items.length){
       panel.appendChild(el('div', 'empty', 'На этот день заявок нет.'));
-      return panel;
+      return wrap;
     }
     items.forEach(function(b){
       var entry = el('div', 'admin-entry');
       entry.appendChild(el('div', 'hist-top', (b.t || '—') + ' · ' + (b.n || '—')));
       var st = b.st === 'confirmed' ? 'confirmed' : 'new';
-      entry.appendChild(el('span', 'status ' + st, STATUS_LABELS[st]));
+      entry.appendChild(el('span', 'status ' + st, b.src === 'manual' ? 'Записан менеджером' : STATUS_LABELS[st]));
       var rows = [['Телефон', b.p], ['Машина', b.c], ['Услуги', (b.s || []).join(', ')], ['Итого', b.tt]];
       if (b.w) rows.push(['Цвет плёнки', b.w]);
       if (b.cm) rows.push(['Комментарий', b.cm]);
@@ -1376,7 +1466,7 @@
       });
       panel.appendChild(entry);
     });
-    return panel;
+    return wrap;
   }
 
   function renderAdmin(){
@@ -1388,12 +1478,15 @@
     }
     var grouped = adminByDate();
     var now = studioNow();
+    var todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    box.appendChild(button('btn block lg-red admin-add', '➕ Записать клиента', function(){ enterManual(adminSelectedDate); }));
     var opts = {
       today: dmyOf(now),
       selected: adminSelectedDate,
-      dayInfo: function(dmy){
+      dayInfo: function(dmy, dayDate){
         var has = !!(grouped[dmy] && grouped[dmy].length);
-        return has ? { cls: 'has-bookings', dot: true, clickable: true } : {};
+        if (has) return { cls: 'has-bookings', dot: true, clickable: true };
+        return dayDate < todayStart ? { cls: 'off' } : { clickable: true };
       },
       onPick: function(dmy){
         adminSelectedDate = (adminSelectedDate === dmy ? null : dmy);
@@ -1408,12 +1501,14 @@
   }
 
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function(btn){
-    btn.addEventListener('click', function(){ setTab(btn.getAttribute('data-tab')); });
+    btn.addEventListener('click', function(){ manualMode = false; setTab(btn.getAttribute('data-tab')); });
   });
   $('sumBtn').addEventListener('click', function(){ setTab('booking'); });
   $('sendBtn').addEventListener('click', submitBooking);
   if (inTelegram && tg.BackButton){
-    safe(function(){ tg.BackButton.onClick(function(){ setTab('home'); }); });
+    safe(function(){ tg.BackButton.onClick(function(){
+      if (manualMode){ manualMode = false; setTab('admin'); } else setTab('home');
+    }); });
   }
 
   var user = telegramUser();
