@@ -314,6 +314,29 @@
   .admin-entry{padding:12px 14px;}
   .admin-entry + .admin-entry{border-top:1px solid var(--line);}
   .admin-entry .kv span{min-width:80px;}
+  .admin-day.off{opacity:.3; cursor:default;}
+  .admin-day.full{opacity:.45; cursor:default; text-decoration:line-through; background:rgba(255,255,255,.02);}
+  .admin-day.free{cursor:pointer;}
+  .status{display:inline-block; font-size:11px; font-weight:800; padding:3px 8px; border-radius:999px; margin:6px 0 2px;}
+  .status.new{background:rgba(255,190,60,.16); color:#ffc44d;}
+  .status.confirmed{background:rgba(60,200,120,.16); color:#4ddc8e;}
+  .slot-nav{display:flex; align-items:center; justify-content:space-between; margin:0 0 10px;}
+  .slot-nav .admin-month-title{margin:0;}
+  .slot-arrow{
+    width:38px; height:38px; border-radius:50%; cursor:pointer; color:var(--text);
+    font:800 20px/1 'Manrope', sans-serif; background:rgba(255,255,255,.05); border:1px solid var(--line);
+  }
+  .slot-arrow:disabled{opacity:.25; cursor:default;}
+  .slot-legend{display:flex; gap:14px; font-size:12px; color:var(--muted); margin:-12px 0 16px;}
+  .slot-day-title{font-weight:800; font-size:15px; margin:0 0 10px;}
+  .slot-grid{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-bottom:18px;}
+  .slot{
+    padding:11px 0; border-radius:12px; text-align:center; cursor:pointer;
+    font:700 14px 'Manrope', sans-serif; color:var(--text);
+    background:rgba(255,255,255,.04); border:1px solid var(--line);
+  }
+  .slot.on{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .slot:disabled{opacity:.35; cursor:default; text-decoration:line-through;}
 
   [hidden]{display:none !important;}
   button:focus-visible, .chip:focus-visible, .row:focus-visible, .contact:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
@@ -342,14 +365,12 @@
 
   <section class="screen" id="screen-booking" hidden>
     <h1 class="h1">Запись</h1>
-    <p class="lead">Проверь услуги и скажи, когда подъедешь. Менеджер свяжется и подтвердит время.</p>
+    <p class="lead">Проверь услуги и выбери свободное время. Менеджер подтвердит запись — бот пришлёт сообщение.</p>
     <div class="list panel" id="bookingList"></div>
     <div id="bookingForm">
       <div class="label">Когда подъедешь</div>
-      <div class="two">
-        <div class="field"><label for="fDate">Дата</label><input id="fDate" type="date"></div>
-        <div class="field"><label for="fTime">Время</label><input id="fTime" type="time" step="1800"></div>
-      </div>
+      <div id="slotCalendar"></div>
+      <div id="slotTimes"></div>
       <div class="label">Контакты</div>
       <div class="field"><label for="fName">Имя</label><input id="fName" type="text" autocomplete="name" maxlength="60"></div>
       <div class="field"><label for="fPhone">Телефон</label><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00" maxlength="30"></div>
@@ -499,7 +520,7 @@
   var DEFAULT_BODY = {M:'седан', L:'седан', XL:'внедорожник', XXL:'минивэн', EXC:'купе'};
 
   var FAQ = [
-    {q:'Как записаться?', a:'Выбери услуги на главной, открой вкладку «Запись», укажи, когда подъедешь, и отправь заявку. Менеджер свяжется с тобой и подтвердит время.'},
+    {q:'Как записаться?', a:'Выбери услуги на главной, открой вкладку «Запись», выбери в календаре свободный день и час и отправь заявку. Когда менеджер подтвердит запись, бот пришлёт сообщение, а накануне и за час до визита — напоминание.'},
     {q:'Почему в приложении цена «от»?', a:'Цена зависит от модели, комплектации и состояния кузова. В приложении — предварительный расчёт по прайсу студии, точную стоимость мастер назовёт после осмотра. Для редких и эксклюзивных машин цену считают индивидуально.'},
     {q:'Можно ли перенести или отменить запись?', a:null},
     {q:'Сколько времени занимает оклейка?', a:null},
@@ -526,16 +547,22 @@
   if (car.cls && !car.name) car.name = 'Мой автомобиль';
 
   // --- Календарь менеджера: бот кладёт заявки текущего/следующего месяца в ссылку ---
-  var adminBookings = null;
-  if (params.get('admin') === '1'){
+  function decodeB64Json(b64){
     try {
-      var b64 = params.get('data') || '';
-      var bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+      var bin = atob((b64 || '').replace(/-/g, '+').replace(/_/g, '/'));
       var bytes = new Uint8Array(bin.length);
       for (var bi = 0; bi < bin.length; bi++) bytes[bi] = bin.charCodeAt(bi);
-      adminBookings = JSON.parse(new TextDecoder('utf-8').decode(bytes));
-    } catch (e) { adminBookings = null; }
+      return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    } catch (e) { return null; }
   }
+  var adminBookings = params.get('admin') === '1' ? decodeB64Json(params.get('data')) : null;
+  if (!Array.isArray(adminBookings)) adminBookings = null;
+
+  // Занятые слоты «ДД.ММ.ГГГГ ЧЧ:ММ» — бот кладёт их в ссылку, без данных клиентов.
+  var busySlots = {};
+  (decodeB64Json(params.get('busy')) || []).forEach(function(s){ if (typeof s === 'string') busySlots[s] = true; });
+  // Совпадает с WORK_START_HOUR / WORK_END_HOUR в config.py.
+  var WORK_START_HOUR = 11, WORK_END_HOUR = 22;
 
   var state = { tab: adminBookings ? 'admin' : 'home', group:'full', selected:{}, history:[] };
 
@@ -952,10 +979,90 @@
 
   // --- Запись ---
   function pad(n){ return n < 10 ? '0' + n : '' + n; }
-  function isoToday(){ var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-  function humanDate(iso){
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
-    return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
+  // Время студии (Москва, UTC+3) в виде локальной даты — чтобы «прошедшие» часы не зависели от пояса телефона.
+  function studioNow(){ var d = new Date(); return new Date(d.getTime() + (180 + d.getTimezoneOffset()) * 60000); }
+  function dmyOf(d){ return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); }
+  function slotTimes(){
+    var list = [];
+    for (var h = WORK_START_HOUR; h < WORK_END_HOUR; h++) list.push(pad(h) + ':00');
+    return list;
+  }
+  function slotTaken(dmy, time){
+    if (busySlots[dmy + ' ' + time]) return true;
+    var now = studioNow();
+    if (dmy !== dmyOf(now)) return false;
+    return parseInt(time, 10) <= now.getHours();
+  }
+  function freeSlotsCount(dmy){
+    return slotTimes().filter(function(t){ return !slotTaken(dmy, t); }).length;
+  }
+
+  var pick = { date: null, time: null };
+  var slotMonthOffset = 0;
+
+  function renderSlotPicker(){
+    var now = studioNow();
+    var todayDmy = dmyOf(now);
+    var todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (pick.date && freeSlotsCount(pick.date) === 0) pick = { date: null, time: null };
+
+    var cal = $('slotCalendar');
+    cal.innerHTML = '';
+    var opts = {
+      today: todayDmy,
+      selected: pick.date,
+      dayInfo: function(dmy, dayDate){
+        if (dayDate < todayStart) return { cls: 'off' };
+        if (freeSlotsCount(dmy) === 0) return { cls: 'full' };
+        return { cls: 'free', clickable: true };
+      },
+      onPick: function(dmy){
+        pick = { date: dmy, time: null };
+        haptic('select');
+        renderSlotPicker();
+      }
+    };
+    var shown = new Date(now.getFullYear(), now.getMonth() + slotMonthOffset, 1);
+    var nav = el('div', 'slot-nav');
+    var prev = button('slot-arrow', '‹', function(){ slotMonthOffset = 0; renderSlotPicker(); });
+    var nextBtn = button('slot-arrow', '›', function(){ slotMonthOffset = 1; renderSlotPicker(); });
+    prev.disabled = slotMonthOffset === 0;
+    nextBtn.disabled = slotMonthOffset === 1;
+    prev.setAttribute('aria-label', 'Предыдущий месяц');
+    nextBtn.setAttribute('aria-label', 'Следующий месяц');
+    nav.appendChild(prev);
+    nav.appendChild(el('div', 'admin-month-title', MONTH_NAMES_RU[shown.getMonth() + 1] + ' ' + shown.getFullYear()));
+    nav.appendChild(nextBtn);
+    cal.appendChild(nav);
+    opts.hideTitle = true;
+    cal.appendChild(renderMonthGrid(shown.getFullYear(), shown.getMonth() + 1, opts));
+    var legend = el('div', 'slot-legend');
+    legend.appendChild(el('span', null, 'Зачёркнуто — всё занято'));
+    legend.appendChild(el('span', null, '1 машина = 1 час'));
+    cal.appendChild(legend);
+
+    var times = $('slotTimes');
+    times.innerHTML = '';
+    if (!pick.date){
+      times.appendChild(el('p', 'hint', 'Нажми на день, чтобы увидеть свободное время.'));
+      return;
+    }
+    times.appendChild(el('div', 'slot-day-title', 'Свободное время на ' + pick.date));
+    var grid = el('div', 'slot-grid');
+    slotTimes().forEach(function(t){
+      var b = button('slot' + (pick.time === t ? ' on' : ''), t, function(){
+        pick.time = t;
+        $('formError').hidden = true;
+        haptic('select');
+        renderSlotPicker();
+      });
+      if (slotTaken(pick.date, t)){
+        b.disabled = true;
+        b.setAttribute('aria-label', t + ' — занято');
+      }
+      grid.appendChild(b);
+    });
+    times.appendChild(grid);
   }
 
   function renderBooking(){
@@ -989,6 +1096,7 @@
     total.appendChild(el('span', null, 'Итого, предварительно'));
     total.appendChild(el('b', null, totalText(items)));
     box.appendChild(total);
+    renderSlotPicker();
   }
 
   function submitBooking(){
@@ -997,7 +1105,8 @@
     var phone = $('fPhone').value.trim();
     var error = '';
     if (!items.length) error = 'Добавь хотя бы одну услугу на главной.';
-    else if (!$('fDate').value || !$('fTime').value) error = 'Укажи дату и время, когда подъедешь.';
+    else if (!pick.date || !pick.time) error = 'Выбери в календаре день и свободное время.';
+    else if (slotTaken(pick.date, pick.time)) error = 'Это время уже недоступно — выбери другое.';
     else if (!name) error = 'Напиши, как к тебе обращаться.';
     else if (phone.replace(/\D/g, '').length < 10) error = 'Проверь номер телефона: нужно не меньше 10 цифр.';
     var errorBox = $('formError');
@@ -1014,8 +1123,8 @@
       car: car.name, color: car.colorName, body: car.body,
       services: items.map(function(i){ return i.name + ' — ' + fmtPrice(priceOf(i)); }),
       total: total,
-      date: humanDate($('fDate').value),
-      time: $('fTime').value,
+      date: pick.date,
+      time: pick.time,
       name: name, phone: phone,
       wrap: preview ? wrapColor(preview.color).label + ', ' + finishLabel(preview.finish).toLowerCase() : '',
       comment: $('fComment').value.trim()
@@ -1211,18 +1320,11 @@
     });
     return grouped;
   }
-  function dmyToIso(dmy){
-    var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(dmy || '');
-    return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
-  }
-  function todayIso(){
-    var d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  }
 
-  function renderMonthGrid(year, month, grouped, todayIsoStr){
+  // opts: today, selected (ДД.ММ.ГГГГ), dayInfo(dmy, date) -> {cls, dot, clickable}, onPick(dmy)
+  function renderMonthGrid(year, month, opts){
     var block = el('div', 'admin-month');
-    block.appendChild(el('div', 'admin-month-title', MONTH_NAMES_RU[month] + ' ' + year));
+    if (!opts.hideTitle) block.appendChild(el('div', 'admin-month-title', MONTH_NAMES_RU[month] + ' ' + year));
     var grid = el('div', 'admin-grid');
     WEEKDAYS_RU.forEach(function(w){ grid.appendChild(el('div', 'admin-weekday', w)); });
 
@@ -1231,24 +1333,27 @@
     var daysInMonth = new Date(year, month, 0).getDate();
     for (var i = 0; i < startOffset; i++) grid.appendChild(el('div', 'admin-day empty'));
     for (var day = 1; day <= daysInMonth; day++){
-      var iso = year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-      var dmy = String(day).padStart(2, '0') + '.' + String(month).padStart(2, '0') + '.' + year;
-      var has = !!(grouped[dmy] && grouped[dmy].length);
-      var cls = 'admin-day' + (iso === todayIsoStr ? ' today' : '') + (has ? ' has-bookings' : '') + (iso === adminSelectedDate ? ' selected' : '');
+      var dayDate = new Date(year, month - 1, day);
+      var dmy = dmyOf(dayDate);
+      var info = opts.dayInfo(dmy, dayDate) || {};
+      var cls = 'admin-day' + (info.cls ? ' ' + info.cls : '') + (dmy === opts.today ? ' today' : '') + (dmy === opts.selected ? ' selected' : '');
       var cell = el('div', cls, String(day));
-      if (has) cell.appendChild(el('span', 'dot'));
-      if (has) cell.addEventListener('click', function(d){ return function(){ adminSelectedDate = (adminSelectedDate === d ? null : d); renderAdmin(); }; }(iso));
+      if (info.dot) cell.appendChild(el('span', 'dot'));
+      if (info.clickable){
+        cell.setAttribute('role', 'button');
+        cell.addEventListener('click', function(d){ return function(){ opts.onPick(d); }; }(dmy));
+      }
       grid.appendChild(cell);
     }
     block.appendChild(grid);
     return block;
   }
 
+  var STATUS_LABELS = { 'new': 'Ждёт подтверждения', 'confirmed': 'Подтверждена' };
+
   function renderAdminDetail(grouped){
     if (!adminSelectedDate) return null;
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(adminSelectedDate);
-    var dmy = m[3] + '.' + m[2] + '.' + m[1];
-    var items = grouped[dmy] || [];
+    var items = grouped[adminSelectedDate] || [];
     var panel = el('div', 'panel list admin-detail');
     if (!items.length){
       panel.appendChild(el('div', 'empty', 'На этот день заявок нет.'));
@@ -1257,6 +1362,8 @@
     items.forEach(function(b){
       var entry = el('div', 'admin-entry');
       entry.appendChild(el('div', 'hist-top', (b.t || '—') + ' · ' + (b.n || '—')));
+      var st = b.st === 'confirmed' ? 'confirmed' : 'new';
+      entry.appendChild(el('span', 'status ' + st, STATUS_LABELS[st]));
       var rows = [['Телефон', b.p], ['Машина', b.c], ['Услуги', (b.s || []).join(', ')], ['Итого', b.tt]];
       if (b.w) rows.push(['Цвет плёнки', b.w]);
       if (b.cm) rows.push(['Комментарий', b.cm]);
@@ -1280,11 +1387,22 @@
       return;
     }
     var grouped = adminByDate();
-    var today = new Date();
-    var todayStr = todayIso();
-    box.appendChild(renderMonthGrid(today.getFullYear(), today.getMonth() + 1, grouped, todayStr));
-    var next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-    box.appendChild(renderMonthGrid(next.getFullYear(), next.getMonth() + 1, grouped, todayStr));
+    var now = studioNow();
+    var opts = {
+      today: dmyOf(now),
+      selected: adminSelectedDate,
+      dayInfo: function(dmy){
+        var has = !!(grouped[dmy] && grouped[dmy].length);
+        return has ? { cls: 'has-bookings', dot: true, clickable: true } : {};
+      },
+      onPick: function(dmy){
+        adminSelectedDate = (adminSelectedDate === dmy ? null : dmy);
+        renderAdmin();
+      }
+    };
+    box.appendChild(renderMonthGrid(now.getFullYear(), now.getMonth() + 1, opts));
+    var next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    box.appendChild(renderMonthGrid(next.getFullYear(), next.getMonth() + 1, opts));
     var detail = renderAdminDetail(grouped);
     if (detail) box.appendChild(detail);
   }
@@ -1298,7 +1416,6 @@
     safe(function(){ tg.BackButton.onClick(function(){ setTab('home'); }); });
   }
 
-  $('fDate').min = isoToday();
   var user = telegramUser();
   if (user && user.first_name) $('fName').value = user.first_name;
 
