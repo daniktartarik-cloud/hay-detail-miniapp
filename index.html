@@ -1520,9 +1520,7 @@
     var items = grouped[adminSelectedDate] || [];
     var wrap = el('div', 'admin-detail');
     var dayPassed = slotTimes().every(function(t){ return slotTaken(adminSelectedDate, t) && !busySlots[adminSelectedDate + ' ' + t]; });
-    if (freeSlotsCount(adminSelectedDate) > 0){
-      wrap.appendChild(button('btn block lg admin-add', '➕ Записать на ' + adminSelectedDate, function(){ enterManual(adminSelectedDate); }));
-    } else if (!dayPassed){
+    if (freeSlotsCount(adminSelectedDate) === 0 && !dayPassed){
       wrap.appendChild(el('p', 'hint', 'На этот день все часы заняты.'));
     }
     var panel = el('div', 'panel list');
